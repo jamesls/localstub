@@ -24,6 +24,7 @@ from localstub.http.response import RecordedHTTPResponse
 from localstub.http.responsespec import HTTPResponse, Pause
 from localstub.http.uri import ParsedURI
 from localstub.middleware import (
+    AcceptWebSocket,
     CloseConnection,
     CloseDuringRequest,
     HeaderContext,
@@ -60,9 +61,25 @@ from localstub.traffic_jsonl import (
     exchange_to_json_obj,
     record_traffic_jsonl,
 )
+from localstub.websocket.deflate import PerMessageDeflate
+from localstub.websocket.frames import Opcode, WebSocketFrame
+from localstub.websocket.records import (
+    RecordedWebSocket,
+    RecordedWebSocketFrame,
+    RecordedWebSocketMessage,
+    WebSocketClose,
+    WebSocketMessage,
+    WebSocketViolation,
+)
+from localstub.websocket.session import (
+    WebSocketEnded,
+    WebSocketHandler,
+    WebSocketSession,
+)
 
 __all__ = [
     "AbortTransmission",
+    "AcceptWebSocket",
     "AsyncHTTPTestServer",
     "AsyncTLSInterceptProxy",
     "AsyncioClient",
@@ -86,11 +103,16 @@ __all__ = [
     "ImmediateTransmission",
     "JSONLTrafficWriter",
     "OnHeadersReceived",
+    "Opcode",
     "ParsedURI",
     "Pause",
+    "PerMessageDeflate",
     "RecordedExchange",
     "RecordedHTTPRequest",
     "RecordedHTTPResponse",
+    "RecordedWebSocket",
+    "RecordedWebSocketFrame",
+    "RecordedWebSocketMessage",
     "ResponderContext",
     "ResponderMiddleware",
     "ResponderNext",
@@ -102,6 +124,13 @@ __all__ = [
     "SenderNext",
     "ThrottledTransmission",
     "TruncateBody",
+    "WebSocketClose",
+    "WebSocketEnded",
+    "WebSocketFrame",
+    "WebSocketHandler",
+    "WebSocketMessage",
+    "WebSocketSession",
+    "WebSocketViolation",
     "close_during_request",
     "dump_server_traffic_jsonl",
     "exchange_to_json_obj",
