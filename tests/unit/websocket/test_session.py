@@ -392,6 +392,28 @@ async def test_handler_raise_closes_with_1011_and_logs(
 
 
 @pytest.mark.asyncio
+async def test_handler_cancelled_by_other_code_closes_with_1011(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    reply: asyncio.Future[str] = asyncio.get_running_loop().create_future()
+
+    async def handler(ws: WebSocketSession) -> None:
+        await ws.send_text(await reply)
+
+    harness = _harness(handler=handler)
+    harness.start()
+    await settle()
+    reply.cancel()
+
+    with caplog.at_level(logging.ERROR):
+        closed = await harness.finish()
+
+    assert closed.reason == "error"
+    assert harness.server_frames == [WebSocketFrame.close(1011)]
+    assert "WebSocket handler was cancelled" in caplog.text
+
+
+@pytest.mark.asyncio
 async def test_handler_that_outlives_session_is_cancelled() -> None:
     cancelled = asyncio.Event()
 

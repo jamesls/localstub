@@ -446,6 +446,15 @@ class WebSocketSession:
             await handler(self)
         except WebSocketEnded:
             return
+        except asyncio.CancelledError:
+            # The session cancels its handler only once it has ended.
+            # Any other cancellation, such as of a future the handler
+            # awaited, would leave the session open with nothing to
+            # answer the client.
+            if not self._ended:
+                LOG.exception("WebSocket handler was cancelled")
+                await self._fail(1011, "error")
+            raise
         except Exception:
             LOG.exception("Error in WebSocket handler")
             await self._fail(1011, "error")

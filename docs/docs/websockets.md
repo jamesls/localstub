@@ -64,8 +64,9 @@ ended. Messages the client sent before the end are still returned
 first.
 
 A handler is an `async def handler(ws: WebSocketSession)`. When it
-returns, the server closes with 1000; when it raises, the server
-closes with 1011 and records the close reason `error`. A test can take
+returns, the server closes with 1000; when it raises, or is cancelled
+while the session is open, the server closes with 1011 and records the
+close reason `error`. A test can take
 the session a handler is running from `next_websocket()` as well.
 
 ## Faults
