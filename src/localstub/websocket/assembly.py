@@ -214,9 +214,16 @@ class MessageAssembler:
             if header.length > MAX_CONTROL_PAYLOAD:
                 return self._header_violation("oversized_control_frame")
             return None
-        compressed = header.rsv1 and self._inflater is not None
-        # Only a continuation adds to the message in progress.
-        size = self._size if header.opcode == Opcode.CONTINUATION else 0
+        if header.opcode == Opcode.CONTINUATION:
+            # A continuation adds to the message in progress and shares
+            # its compression; RSV1 is set on the first frame only.
+            compressed = self._kind is not None and self._compressed
+            size = self._size
+        else:
+            compressed = header.rsv1 and self._inflater is not None
+            size = 0
+        # A compressed frame's length says nothing about its inflated
+        # size, which the inflater checks against the limit instead.
         if (
             not compressed
             and self._limit is not None

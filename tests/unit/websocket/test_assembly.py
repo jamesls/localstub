@@ -537,12 +537,28 @@ def test_check_header_refuses_frame_before_payload(
             "message_too_big",
             id="continuation",
         ),
+        # A compressed message's limit applies to its inflated bytes,
+        # which the inflater enforces, not to the continuation's length.
+        pytest.param(
+            WebSocketFrame(
+                Opcode.BINARY, _compressed(bytes(60)), fin=False, rsv1=True
+            ),
+            b"\x80\xbc" + MASK,
+            None,
+            id="compressed_continuation",
+        ),
+        pytest.param(
+            WebSocketFrame(Opcode.BINARY, _compressed(bytes(60)), rsv1=True),
+            b"\x80\xfe\x01\x00" + MASK,
+            "message_too_big",
+            id="continuation_after_compressed_message",
+        ),
     ],
 )
 def test_check_header_counts_only_the_message_in_progress(
     earlier: WebSocketFrame, wire: bytes, kind: str | None
 ) -> None:
-    assembler = _assembler(max_message_bytes=100)
+    assembler = _assembler(max_message_bytes=100, compression=DEFLATE)
     _feed(assembler, [_masked(earlier).encode()])
     header = _header(wire)
     assert header is not None
