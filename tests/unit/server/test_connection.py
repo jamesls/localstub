@@ -1673,6 +1673,24 @@ async def _send_from_headers(
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("phase", ["header", "responder"])
+async def test_small_response_is_one_write(phase: str) -> None:
+    # Over TLS each write is its own record and send(), so a head
+    # written alone makes the client wait again for the body.
+    harness = _harness(
+        response=HTTPResponse.raw(_SLICED_BODY),
+        header_middlewares=[_send_from_headers] if phase == "header" else None,
+    )
+    harness.feed(GET, eof=True)
+
+    await harness.run()
+
+    writes = [call.args[0] for call in harness.writer.write.call_args_list]
+    assert writes == [harness.recorder.responses[0].wire_raw_bytes]
+    assert writes[0].endswith(b"\r\n\r\n" + _SLICED_BODY)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("phase", ["header", "responder"])
 async def test_write_chunk_size_drains_each_body_slice(phase: str) -> None:
     body = _SLICED_BODY
     harness = _harness(

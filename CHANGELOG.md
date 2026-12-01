@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+* Fixes:
+  * A response with a body under 4 KiB goes out in one write with its
+    head again, as it did in v0.0.3. Since v0.1.0 the head and body
+    were written separately, so over TLS, through
+    `AsyncTLSInterceptProxy`, each response took two TLS records and
+    two `send()` calls, and a client waited for a second read.
+    Clients sending many small requests one at a time lost 5-11% of
+    their throughput.
+
 ## v0.1.2
 
 * The `lstub` CLI no longer keeps a raw byte log for each client

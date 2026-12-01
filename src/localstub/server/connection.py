@@ -991,7 +991,7 @@ class HTTPConnection:
         head, wire_body = self._encode_response(
             partial.method, response, close=close
         )
-        self._write(head)
+        wire_body = self._write_head(head, wire_body)
         try:
             await self._write_body(wire_body)
         finally:
@@ -1366,8 +1366,7 @@ class HTTPConnection:
         strategy = self._pipeline.transmission()
         self._state.phase = "response_body"
         if isinstance(strategy, ImmediateTransmission):
-            self._write(head)
-            await self._write_body(wire_body)
+            await self._write_body(self._write_head(head, wire_body))
             await self._drain()
             return should_close, None
 
@@ -1502,14 +1501,36 @@ class HTTPConnection:
         self._writer.stop_retaining()
         self._write(head + memoryview(data)[max(room, 0) :] + tail)
 
-    async def _write_body(self, body: bytes) -> None:
-        """Write a response body right after its head.
+    def _write_head(self, head: bytes, body: bytes) -> bytes:
+        """Write a response head, joined with its body when that is small.
 
-        The body is written apart from the head, so it is never copied
-        and the recording can share it.  With ``write_chunk_size`` it
-        goes out as slices of one memoryview, each drained before the
-        next, which still copies nothing.
+        Returns the part of the body still to write, which is empty once
+        the body went out with the head.  Over TLS every write is a TLS
+        record and a send() of its own, and a client reading the head
+        alone waits again for the body.  The recorder copies a body
+        under ``DEFAULT_COALESCE_SIZE`` anyway, so joining it costs no
+        memory.  A larger body, or one ``write_chunk_size`` slices, is
+        left to ``_write_body``.
         """
+        step = self._write_chunk_size
+        if len(body) < DEFAULT_COALESCE_SIZE and (
+            step is None or len(body) <= step
+        ):
+            self._write(head + body)
+            return b""
+        self._write(head)
+        return body
+
+    async def _write_body(self, body: bytes) -> None:
+        """Write the rest of a response body after ``_write_head``.
+
+        A body left by ``_write_head`` is written apart from the head,
+        so it is never copied and the recording can share it.  With
+        ``write_chunk_size`` it goes out as slices of one memoryview,
+        each drained before the next, which still copies nothing.
+        """
+        if not body:
+            return
         step = self._write_chunk_size
         if step is None or len(body) <= step:
             self._write(body)
