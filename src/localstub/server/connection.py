@@ -1502,19 +1502,25 @@ class HTTPConnection:
         self._write(head + memoryview(data)[max(room, 0) :] + tail)
 
     def _write_head(self, head: bytes, body: bytes) -> bytes:
-        """Write a response head, joined with its body when that is small.
+        """Write a response head, joined with its body when both are small.
 
         Returns the part of the body still to write, which is empty once
         the body went out with the head.  Over TLS every write is a TLS
         record and a send() of its own, and a client reading the head
-        alone waits again for the body.  The recorder copies a body
-        under ``DEFAULT_COALESCE_SIZE`` anyway, so joining it costs no
-        memory.  A larger body, or one ``write_chunk_size`` slices, is
-        left to ``_write_body``.
+        alone waits again for the body.  The recording and the
+        connection log copy any write under ``DEFAULT_COALESCE_SIZE``
+        anyway, so joining a head and body that are both that small
+        costs no memory.  A larger write is kept as the object written:
+        a larger head is the cached one every response shares, and a
+        larger body is the response's own, so joining either would keep
+        a fresh copy for each response.  A body ``write_chunk_size``
+        slices is also left to ``_write_body``.
         """
         step = self._write_chunk_size
-        if len(body) < DEFAULT_COALESCE_SIZE and (
-            step is None or len(body) <= step
+        if (
+            len(head) < DEFAULT_COALESCE_SIZE
+            and len(body) < DEFAULT_COALESCE_SIZE
+            and (step is None or len(body) <= step)
         ):
             self._write(head + body)
             return b""

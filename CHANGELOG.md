@@ -3,8 +3,8 @@
 ## Unreleased
 
 * Fixes:
-  * A response with a body under 4 KiB goes out in one write with its
-    head again, as it did in v0.0.3. Since v0.1.0 the head and body
+  * A response whose head and body are each under 4 KiB goes out in
+    one write again, as it did in v0.0.3. Since v0.1.0 the head and body
     were written separately, so over TLS, through
     `AsyncTLSInterceptProxy`, each response took two TLS records and
     two `send()` calls, and a client waited for a second read.

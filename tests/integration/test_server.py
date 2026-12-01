@@ -2291,6 +2291,42 @@ async def test_recordings_hold_each_body_once(
     assert kept <= retained < kept * 1.5
 
 
+@pytest.mark.asyncio
+async def test_connection_logs_share_a_large_response_head() -> None:
+    # The serialized head is cached, so every connection's byte log can
+    # hold the same object.  A small body sent with it must not make
+    # each log keep a copy of the head.
+    header_size = 48 * 1024
+    connections = 32
+    response = HTTPResponse.raw(b"ok", headers={"X-Big": "a" * header_size})
+
+    async def one_connection(server: AsyncHTTPTestServer) -> None:
+        await _send_raw_request(server, b"GET / HTTP/1.1\r\nHost: x\r\n\r\n")
+        await server.next_closed_connection(timeout=10)
+
+    tracemalloc.start()
+    try:
+        async with AsyncHTTPTestServer(default_response=response) as server:
+            # The first connection caches the head and warms up the
+            # server, so the measurement counts only per-connection costs.
+            await one_connection(server)
+            gc.collect()
+            before = tracemalloc.get_traced_memory()[0]
+            for _ in range(connections):
+                await one_connection(server)
+            gc.collect()
+            retained = tracemalloc.get_traced_memory()[0] - before
+    finally:
+        tracemalloc.stop()
+
+    sent = server.get_connection_bytes_sent(server.requests[-1].client)
+    assert sent is not None
+    assert len(sent) > header_size
+    assert sent.endswith(b"\r\n\r\nok")
+    # A copy in every log would retain header_size * connections.
+    assert retained < header_size * connections // 4
+
+
 _KEEP_ALIVE_UPLOAD = 4 * 1024 * 1024
 
 
