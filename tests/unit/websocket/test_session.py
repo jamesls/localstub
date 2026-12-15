@@ -1010,7 +1010,7 @@ async def test_stalled_handler_delays_violation_close_by_close_timeout() -> (
     None
 ):
     async def handler(ws: WebSocketSession) -> None:
-        _ = ws
+        await ws.receive()
         await asyncio.Event().wait()
 
     sleep = RecordingSleep()
@@ -1018,6 +1018,8 @@ async def test_stalled_handler_delays_violation_close_by_close_timeout() -> (
     harness = _harness(handler=handler, sleep=sleep, options=options)
     harness.start()
     harness.send(WebSocketFrame.text("one"))
+    await settle()
+    harness.send(WebSocketFrame.text("two"))
     harness.reader.feed_data(WebSocketFrame.text("unmasked").encode())
 
     closed = await harness.finish()
@@ -1026,6 +1028,45 @@ async def test_stalled_handler_delays_violation_close_by_close_timeout() -> (
     assert harness.server_frames == [WebSocketFrame.close(1002)]
     # The catch-up wait, then the wait for the handler to finish.
     assert sleep.calls == [2.5, 2.5]
+
+
+async def _push_until_ended(ws: WebSocketSession) -> None:
+    while True:
+        await ws.send_text("tick")
+        await asyncio.sleep(0)
+
+
+async def _read_one_then_wait_closed(ws: WebSocketSession) -> None:
+    await ws.receive()
+    await ws.wait_closed()
+
+
+async def _read_frames(ws: WebSocketSession) -> None:
+    while True:
+        await ws.receive_frame()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "handler",
+    [_push_until_ended, _read_one_then_wait_closed, _read_frames],
+    ids=["never_reads", "waits_closed", "reads_frames"],
+)
+async def test_unread_messages_do_not_delay_close_echo(
+    handler: WebSocketHandler,
+) -> None:
+    # With a sleep that never returns, a catch-up wait on messages the
+    # handler will never read would hang until finish() times out.
+    harness = _harness(handler=handler, sleep=_never)
+    harness.start()
+    harness.send(WebSocketFrame.text("subscribe"))
+    await settle()
+    harness.send(WebSocketFrame.text("unread"), WebSocketFrame.close(1000))
+
+    closed = await harness.finish()
+
+    assert closed.reason == "websocket_close"
+    assert harness.server_frames[-1] == WebSocketFrame.close(1000)
 
 
 async def _close_in_background(ws: WebSocketSession) -> None:

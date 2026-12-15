@@ -107,6 +107,8 @@ class _Inbox[T]:
         self._drained = asyncio.Event()
         self._waiting = 0
         self._closed = False
+        self.read_by_handler = False
+        """Whether the session's handler has read from this queue."""
 
     @property
     def dropped(self) -> int:
@@ -142,6 +144,10 @@ class _Inbox[T]:
         while len(self._items) or not self._waiting:
             self._drained.clear()
             await self._drained.wait()
+
+
+async def _all_of(*waits: Awaitable[None]) -> None:
+    await asyncio.gather(*waits)
 
 
 async def _cancel(*tasks: asyncio.Task[object] | None) -> None:
@@ -210,6 +216,8 @@ class WebSocketSession:
         self._message_lock = asyncio.Lock()
         self._client_closed = asyncio.Event()
         self._closing = asyncio.Event()
+        self._handler_started = False
+        self._handler_waits_closed = asyncio.Event()
         self._ended = False
         self._handler_task: asyncio.Task[None] | None = None
 
@@ -246,18 +254,21 @@ class WebSocketSession:
 
     async def receive(self, timeout: float | None = None) -> WebSocketMessage:
         """Return the next data message from the client."""
+        self._messages.read_by_handler |= self.owns_current_task()
         return await asyncio.wait_for(self._messages.get(), timeout)
 
     async def receive_frame(
         self, timeout: float | None = None
     ) -> RecordedWebSocketFrame:
         """Return the next client frame of any opcode."""
+        self._frames.read_by_handler |= self.owns_current_task()
         return await asyncio.wait_for(self._frames.get(), timeout)
 
     def __aiter__(self) -> WebSocketSession:
         return self
 
     async def __anext__(self) -> WebSocketMessage:
+        self._messages.read_by_handler |= self.owns_current_task()
         try:
             return await self._messages.get()
         except WebSocketEnded:
@@ -267,6 +278,8 @@ class WebSocketSession:
         self, timeout: float | None = None
     ) -> ConnectionClosed:
         """Wait for the session to end and return its close event."""
+        if self.owns_current_task():
+            self._handler_waits_closed.set()
         await self._record.wait_ended(timeout)
         closed = self._log.closed
         assert closed is not None
@@ -443,6 +456,7 @@ class WebSocketSession:
             await _cancel(task, timer)
 
     async def _run_handler(self, handler: WebSocketHandler) -> None:
+        self._handler_started = True
         try:
             await handler(self)
         except WebSocketEnded:
@@ -497,21 +511,36 @@ class WebSocketSession:
         Close can arrive while earlier messages are still queued.  A
         server that handled frames in order would have answered those
         messages first, so the session waits, up to ``close_timeout``,
-        until the handler asks for a message the queue does not have,
-        returns, or starts closing; a closing handler answers nothing
-        more and waits on this reader for the client's Close.
+        until the handler asks for an entry a queue it reads from does
+        not have, returns, starts closing, or waits for the session to
+        end; a closing handler answers nothing more and waits on this
+        reader for the client's Close.  A handler that never read a
+        queue, such as one that only sends, has nothing to catch up on.
         """
         task = self._handler_task
+        if task is not None and not self._handler_started:
+            # Frames that arrived with the handshake can be read before
+            # the handler first runs; its first step is already
+            # scheduled, so one yield lets it reach its first read.
+            await asyncio.sleep(0)
         if (
             task is None
             or task.done()
             or self._closing.is_set()
-            or not self._messages.pending
+            or self._handler_waits_closed.is_set()
         ):
             return
+        drains = [
+            inbox.wait_drained()
+            for inbox in (self._messages, self._frames)
+            if inbox.read_by_handler and inbox.pending
+        ]
+        if not drains:
+            return
         waiters = (
-            asyncio.ensure_future(self._messages.wait_drained()),
+            asyncio.ensure_future(_all_of(*drains)),
             asyncio.ensure_future(self._closing.wait()),
+            asyncio.ensure_future(self._handler_waits_closed.wait()),
             asyncio.ensure_future(self._sleep(self._options.close_timeout)),
         )
         try:
