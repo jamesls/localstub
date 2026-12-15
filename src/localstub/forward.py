@@ -232,6 +232,11 @@ class RawForwarder:
     wire bytes, including Transfer-Encoding headers and chunked framing.
     It is a wire-fidelity socket relay; HTTP-level forwarding goes
     through an ``HTTPClient`` instead.
+
+    Construct one and pass it to ``AsyncHTTPTestServer(raw_forwarder=)``
+    or ``AsyncTLSInterceptProxy(forwarder=)``.  Only the constructor is
+    public API; the server and proxy call the other methods, which may
+    change without notice.
     """
 
     def __init__(

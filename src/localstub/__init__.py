@@ -7,6 +7,13 @@ internal and may change without notice.
 
 from __future__ import annotations
 
+from localstub.ca import TLSProxyCA
+from localstub.forward import (
+    RawForwarder,
+    ResponseTransformer,
+    TransformContext,
+    TransformResult,
+)
 from localstub.http.clients.asyncio import AsyncioClient
 from localstub.http.exchange import (
     ClosePhase,
@@ -53,7 +60,10 @@ from localstub.server import (
     ThrottledTransmission,
     TruncateBody,
 )
-from localstub.tlsproxy import AsyncTLSInterceptProxy
+from localstub.tlsproxy import (
+    AsyncTLSInterceptProxy,
+    fault_step_transformer,
+)
 from localstub.traffic_jsonl import (
     JSONLTrafficWriter,
     dump_server_traffic_jsonl,
@@ -88,6 +98,7 @@ __all__ = [
     "OnHeadersReceived",
     "ParsedURI",
     "Pause",
+    "RawForwarder",
     "RecordedExchange",
     "RecordedHTTPRequest",
     "RecordedHTTPResponse",
@@ -95,15 +106,20 @@ __all__ = [
     "ResponderMiddleware",
     "ResponderNext",
     "ResponseSpec",
+    "ResponseTransformer",
     "SendResponse",
     "SendResult",
     "SenderContext",
     "SenderMiddleware",
     "SenderNext",
+    "TLSProxyCA",
     "ThrottledTransmission",
+    "TransformContext",
+    "TransformResult",
     "TruncateBody",
     "close_during_request",
     "dump_server_traffic_jsonl",
     "exchange_to_json_obj",
+    "fault_step_transformer",
     "record_traffic_jsonl",
 ]
