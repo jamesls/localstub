@@ -352,17 +352,21 @@ class WebSocketSession:
 
         Sends a Close frame with any 16-bit ``code`` as given, waits up
         to ``close_timeout`` for the client's Close, then closes the
-        transport.  ``code=None`` sends an empty Close payload.  Does
-        nothing once the session has ended.
+        transport.  ``code=None`` sends an empty Close payload.  Once
+        a Close has been sent, by ``send_frame()`` or another
+        ``close()``, sends none and only waits.  Does nothing once the
+        session has ended.
         """
         payload = close_payload(code, reason)
         if self._ended:
             return
+        sent = self._sent_close()
         self._closing.set()
-        try:
-            await self._send_frame(WebSocketFrame(Opcode.CLOSE, payload))
-        except WebSocketEnded:
-            return
+        if not sent:
+            try:
+                await self._send_frame(WebSocketFrame(Opcode.CLOSE, payload))
+            except WebSocketEnded:
+                return
         if not self._client_closed.is_set():
             await self._wait_for_client_close()
         self._end("websocket_close")

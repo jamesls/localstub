@@ -1057,3 +1057,35 @@ async def test_client_close_after_sent_close_frame_is_not_echoed() -> None:
 
     assert closed.reason == "websocket_close"
     assert harness.server_frames == [WebSocketFrame.close(4000)]
+
+
+@pytest.mark.asyncio
+async def test_handler_returning_after_its_own_close_sends_no_second() -> None:
+    async def handler(ws: WebSocketSession) -> None:
+        await ws.send_frame(WebSocketFrame.close(1001, "going"))
+
+    harness = _harness(handler=handler, sleep=_never)
+    harness.start()
+    await settle()
+    harness.send(WebSocketFrame.close(1001))
+
+    closed = await harness.finish()
+
+    assert closed.reason == "websocket_close"
+    assert harness.server_frames == [WebSocketFrame.close(1001, "going")]
+
+
+@pytest.mark.asyncio
+async def test_concurrent_closes_send_one_close_frame() -> None:
+    harness = _harness(sleep=_never)
+    harness.start()
+    first = asyncio.create_task(harness.session.close(1000))
+    second = asyncio.create_task(harness.session.close(1001))
+    await settle()
+    harness.send(WebSocketFrame.close(1000))
+
+    await asyncio.wait_for(asyncio.gather(first, second), timeout=1.0)
+    closed = await harness.finish()
+
+    assert closed.reason == "websocket_close"
+    assert harness.server_frames == [WebSocketFrame.close(1000)]
