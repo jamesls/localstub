@@ -107,15 +107,17 @@ resumes on the next one.
   sent, and `violations` the protocol rules the client broke.
 - `handshake` is the exchange of the upgrade request and the 101.
 
-The histories, and the queues `receive()` and `receive_frame()` read
-from, are bounded by `recording_buffer_size` entries and by
+The histories are bounded by `recording_buffer_size` entries and by
 `max_connection_bytes` bytes (`0` or `None` for no byte bound). Past
-either bound the oldest entries go, counted in `dropped_frames`,
-`dropped_messages`, and `session.dropped_unread_messages`; the newest
-entry is always kept, however large. The handshake is
-an ordinary exchange in `server.exchanges`, and the connection still
-ends with one `ConnectionClosed` event in phase `websocket` with
-reason `websocket_close`, `websocket_drop`, `client`,
+either bound the oldest entries go, counted in `dropped_frames` and
+`dropped_messages`; the newest entry is always kept, however large.
+The queues `receive()` and `receive_frame()` read from are bounded by
+`recording_buffer_size` entries only, so no unread message is dropped
+for its size; past that many unread entries the oldest go, counted in
+`session.dropped_unread_messages` and `session.dropped_unread_frames`.
+The handshake is an ordinary exchange in `server.exchanges`, and the
+connection still ends with one `ConnectionClosed` event in phase
+`websocket` with reason `websocket_close`, `websocket_drop`, `client`,
 `protocol_error`, `error`, or `shutdown`. Server shutdown closes open
 sessions without a Close frame; call `close(1001)` first if the client
 should see one.

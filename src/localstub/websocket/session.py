@@ -44,7 +44,6 @@ from localstub.websocket.records import (
     WebSocketLog,
     WebSocketMessage,
     WebSocketViolation,
-    frame_size,
 )
 
 LOG = logging.getLogger(__name__)
@@ -84,8 +83,6 @@ class SessionOptions:
     max_message_bytes: int | None = None
     queue_size: int | None = 256
     """Entry bound of the ``receive()`` and ``receive_frame()`` queues."""
-    queue_bytes: int | None = None
-    """Byte bound of the same queues; ``None`` is none."""
     write_chunk_size: int | None = None
     max_read: int = DEFAULT_MAX_READ
 
@@ -100,14 +97,11 @@ class _Inbox[T]:
     every message it was given.
     """
 
-    def __init__(
-        self,
-        maxsize: int | None,
-        max_bytes: int | None,
-        size: Callable[[T], int],
-    ) -> None:
+    def __init__(self, maxsize: int | None) -> None:
+        # Bounded by entries only: a byte bound would drop a large
+        # message the consumer has simply not asked for yet.
         self._items: BoundedHistory[T] = BoundedHistory(
-            maxsize, max_bytes, size
+            maxsize, None, _no_size
         )
         self._changed = asyncio.Event()
         self._drained = asyncio.Event()
@@ -207,11 +201,9 @@ class WebSocketSession:
             strict=options.strict,
             max_message_bytes=options.max_message_bytes,
         )
-        self._messages: _Inbox[WebSocketMessage] = _Inbox(
-            options.queue_size, options.queue_bytes, _data_size
-        )
+        self._messages: _Inbox[WebSocketMessage] = _Inbox(options.queue_size)
         self._frames: _Inbox[RecordedWebSocketFrame] = _Inbox(
-            options.queue_size, options.queue_bytes, frame_size
+            options.queue_size
         )
         self._frame_lock = asyncio.Lock()
         self._message_lock = asyncio.Lock()
@@ -681,8 +673,9 @@ class WebSocketSession:
         self._end("websocket_close")
 
 
-def _data_size(message: WebSocketMessage) -> int:
-    return len(message.data)
+def _no_size(item: object) -> int:
+    _ = item
+    return 0
 
 
 def _fragments(

@@ -409,11 +409,11 @@ async def test_unread_sessions_are_evicted_and_counted() -> None:
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    ("max_connection_bytes", "kept"),
+    ("max_connection_bytes", "recorded"),
     [(4, ["three"]), (0, ["one", "two", "three"])],
 )
-async def test_max_connection_bytes_bounds_unread_messages(
-    max_connection_bytes: int, kept: list[str]
+async def test_max_connection_bytes_bounds_history_not_unread_messages(
+    max_connection_bytes: int, recorded: list[str]
 ) -> None:
     async with AsyncHTTPTestServer(
         max_connection_bytes=max_connection_bytes
@@ -426,12 +426,12 @@ async def test_max_connection_bytes_bounds_unread_messages(
             await ws.ping()
 
             received = [
-                (await session.receive(timeout=1.0)).text for _ in kept
+                (await session.receive(timeout=1.0)).text for _ in range(3)
             ]
 
-            assert received == kept
-            assert session.dropped_unread_messages == 3 - len(kept)
-            assert [m.text for m in session.recorded.messages] == kept
+            assert received == ["one", "two", "three"]
+            assert session.dropped_unread_messages == 0
+            assert [m.text for m in session.recorded.messages] == recorded
 
 
 @pytest.mark.asyncio

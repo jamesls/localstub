@@ -101,8 +101,8 @@ def build_session(
 
     The record holds what the 101 told the client, so a header that
     overrode the computed subprotocol or extensions is what counts.
-    ``history_size`` and ``history_bytes`` bound both the record's
-    histories and the receive queues.
+    ``history_size`` and ``history_bytes`` bound the record's
+    histories, and ``history_size`` alone bounds the receive queues.
     """
     headers = prepared.response.headers
     accept = prepared.accept
@@ -128,7 +128,6 @@ def build_session(
             close_timeout=accept.close_timeout,
             max_message_bytes=accept.max_message_bytes,
             queue_size=history_size,
-            queue_bytes=history_bytes,
             write_chunk_size=write_chunk_size,
         ),
         sleep=sleep,

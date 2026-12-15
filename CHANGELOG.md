@@ -11,9 +11,11 @@
   with its exact wire bytes in `session.recorded`. Sessions can send
   invalid frames, raw bytes, chosen close codes, or drop the
   connection. `server.ws_url` gives the `ws://` URL.
-* A session's frame and message histories and its receive queues are
-  bounded by `recording_buffer_size` entries and `max_connection_bytes`
-  bytes, so a long or large session holds bounded memory.
+* A session's frame and message histories are bounded by
+  `recording_buffer_size` entries and `max_connection_bytes` bytes, so
+  a long or large session holds bounded memory. Its receive queues are
+  bounded by `recording_buffer_size` entries only, so a large message
+  is never dropped before the test reads it.
 * permessage-deflate (RFC 7692), off unless
   `AcceptWebSocket(compression=PerMessageDeflate())` asks for it.
 * The TLS proxy's forward mode relays a WebSocket upstream unchanged

@@ -527,24 +527,6 @@ async def test_receive_queue_evicts_oldest_and_counts() -> None:
 
 
 @pytest.mark.asyncio
-async def test_receive_queue_evicts_oldest_past_byte_bound() -> None:
-    options = SessionOptions(queue_size=None, queue_bytes=5)
-    harness = _harness(options=options)
-    harness.start()
-    harness.send(*(WebSocketFrame.text(t) for t in ("aaa", "bb", "ccc")))
-    await settle()
-
-    received = [await harness.session.receive(timeout=1.0) for _ in range(2)]
-
-    assert [m.text for m in received] == ["bb", "ccc"]
-    assert harness.session.dropped_unread_messages == 1
-    # Each frame record holds more than 5 bytes, so only the newest stays.
-    assert harness.session.dropped_unread_frames == 2
-    await harness.session.drop()
-    await harness.finish()
-
-
-@pytest.mark.asyncio
 async def test_record_histories_are_bounded() -> None:
     harness = _harness(history_size=2)
     harness.start()
