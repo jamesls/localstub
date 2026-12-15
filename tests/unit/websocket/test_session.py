@@ -65,6 +65,17 @@ class FakeWriter:
         return [item.frame for item in decoded]
 
 
+class GatedWriter(FakeWriter):
+    """A writer whose ``drain()`` waits until ``gate`` is set."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.gate = asyncio.Event()
+
+    async def drain(self) -> None:
+        await self.gate.wait()
+
+
 class FakeClock:
     def __init__(self) -> None:
         self.ticks = 0.0
@@ -1089,3 +1100,46 @@ async def test_concurrent_closes_send_one_close_frame() -> None:
 
     assert closed.reason == "websocket_close"
     assert harness.server_frames == [WebSocketFrame.close(1000)]
+
+
+@pytest.mark.asyncio
+async def test_send_after_close_raises_and_sends_nothing() -> None:
+    harness = _harness(sleep=_never)
+    harness.start()
+    session = harness.session
+    close = asyncio.create_task(session.close(1000))
+    await settle()
+
+    with pytest.raises(WebSocketEnded):
+        await session.send_text("late")
+    harness.send(WebSocketFrame.close(1000))
+    await close
+    await harness.finish()
+
+    assert harness.server_frames == [WebSocketFrame.close(1000)]
+
+
+@pytest.mark.asyncio
+async def test_close_stops_a_fragmented_send_between_fragments() -> None:
+    writer = GatedWriter()
+    harness = _harness(sleep=_never, writer=writer)
+    harness.start()
+    session = harness.session
+    send = asyncio.create_task(session.send_bytes(b"abcdef", fragment_size=2))
+    await settle()
+    # The first fragment is written and waits to drain; close() starts.
+    close = asyncio.create_task(session.close(1000))
+    await settle()
+    writer.gate.set()
+    await settle()
+    harness.send(WebSocketFrame.close(1000))
+
+    with pytest.raises(WebSocketEnded):
+        await send
+    await close
+    await harness.finish()
+
+    assert harness.server_frames == [
+        WebSocketFrame(Opcode.BINARY, b"ab", fin=False),
+        WebSocketFrame.close(1000),
+    ]

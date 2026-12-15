@@ -155,7 +155,8 @@ class WebSocketSession:
     """A WebSocket session a test or a handler drives.
 
     ``receive()`` and the send methods raise ``WebSocketEnded`` once
-    the session has ended, and a timeout raises ``TimeoutError``.
+    the session has ended, and the message send methods also once
+    ``close()`` has started.  A timeout raises ``TimeoutError``.
     Messages the client sent before the end are still returned by
     ``receive()`` before it raises.  ``auto_pong`` and ``auto_close``
     start from the accept's values and may be changed at any time.
@@ -313,24 +314,28 @@ class WebSocketSession:
         ``compress=None`` compresses when permessage-deflate was
         negotiated; ``False`` sends the message uncompressed, and
         ``True`` on a session without the extension raises
-        ``ValueError``.
+        ``ValueError``.  Raises ``WebSocketEnded`` once ``close()`` has
+        started, since RFC 6455 allows no data after a Close; a
+        fragmented message stops at the fragment the Close overtook.
         """
         if fragment_size is not None and fragment_size < 1:
             raise ValueError("fragment_size must be at least 1 or None")
-        self._check_open()
+        self._check_can_send_data()
         deflater = self._deflater
         if compress and deflater is None:
             raise ValueError("permessage-deflate was not negotiated")
         use_deflate = deflater is not None and compress is not False
         opcode = Opcode.TEXT if message.kind == "text" else Opcode.BINARY
         async with self._message_lock:
-            self._check_open()
+            self._check_can_send_data()
             payload = message.data
             if use_deflate:
                 assert deflater is not None
                 payload = deflater.compress(payload)
             frames = _fragments(opcode, payload, fragment_size, use_deflate)
-            sent = [await self._send_frame(frame) for frame in frames]
+            sent = [
+                await self._send_frame(frame, data=True) for frame in frames
+            ]
             self._log.add_message(
                 RecordedWebSocketMessage(
                     message=message,
@@ -461,6 +466,13 @@ class WebSocketSession:
         if self._ended:
             raise WebSocketEnded("the WebSocket session has ended")
 
+    def _check_can_send_data(self) -> None:
+        # Only close() starts the closing handshake; a Close written
+        # with send_frame() is a fault that leaves the session open.
+        self._check_open()
+        if self._closing.is_set():
+            raise WebSocketEnded("the WebSocket session is closing")
+
     def _end(self, reason: CloseReason, *, reset: bool = False) -> None:
         if self._ended:
             return
@@ -563,12 +575,19 @@ class WebSocketSession:
         await self._send_frame(WebSocketFrame(opcode, payload))
 
     async def _send_frame(
-        self, frame: WebSocketFrame
+        self, frame: WebSocketFrame, *, data: bool = False
     ) -> RecordedWebSocketFrame:
-        self._check_open()
+        """Write and record one frame.
+
+        ``data`` frames are refused once ``close()`` has started; the
+        check runs under the frame lock, so a Close that ``close()``
+        queued between two fragments is not followed by the next.
+        """
+        check = self._check_can_send_data if data else self._check_open
+        check()
         wire = frame.encode()
         async with self._frame_lock:
-            self._check_open()
+            check()
             recorded = self._record_frame(frame, "server", wire)
             if frame.opcode == Opcode.CLOSE:
                 self._log.set_close(
