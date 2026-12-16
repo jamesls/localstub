@@ -27,6 +27,20 @@ LOG = logging.getLogger(__name__)
 DEFAULT_CONNECT_TIMEOUT = 30.0
 DEFAULT_READ_TIMEOUT = 300.0
 
+# The methods RFC 9110 §9.2.2 lets a client resend automatically.
+_IDEMPOTENT_METHODS = frozenset({
+    "GET",
+    "HEAD",
+    "OPTIONS",
+    "TRACE",
+    "PUT",
+    "DELETE",
+})
+
+
+class _NoResponseError(HTTPClientError):
+    """The connection failed before any byte of a response arrived."""
+
 
 def _serialize_request(request: HTTPRequest, uri: ParsedURI) -> bytes:
     """Serialize *request* to origin-form HTTP/1.1 wire bytes.
@@ -67,9 +81,12 @@ class AsyncioClient:
     Upstream connections are pooled per origin and reused across
     sequential ``send()`` calls; a connection is closed on any error,
     timeout, or ambiguity about its stream position.  No redirects,
-    retries, cookies, or content decoding.  ``aclose()`` (or use as an
-    async context manager) closes the pool; lifecycle belongs to
-    whoever constructed the client.
+    cookies, or content decoding.  The one retry: when a reused
+    connection fails before any byte of a response arrives, usually
+    because the upstream's keep-alive timeout closed it as the request
+    went out, an idempotent request is sent once more.  ``aclose()``
+    (or use as an async context manager) closes the pool; lifecycle
+    belongs to whoever constructed the client.
     """
 
     def __init__(
@@ -113,22 +130,54 @@ class AsyncioClient:
             )
         origin = Origin.from_uri(uri)
         wire = _serialize_request(request, uri)
+        may_resend = request.method in _IDEMPOTENT_METHODS
+        while True:
+            connection = await self._acquire(origin, uri)
+            try:
+                return await self._exchange(
+                    connection, uri, request.method, wire
+                )
+            except _NoResponseError:
+                if not (may_resend and connection.reused):
+                    raise
+            may_resend = False
+            LOG.debug(
+                "Resending %s to %s:%d: a reused connection closed "
+                "before any response arrived",
+                request.method,
+                uri.host,
+                uri.port,
+            )
+
+    async def _acquire(
+        self, origin: Origin, uri: ParsedURI
+    ) -> PooledConnection:
         try:
             async with asyncio.timeout(self._connect_timeout):
-                connection = await self._pool.acquire(origin)
+                return await self._pool.acquire(origin)
         except (TimeoutError, OSError) as exc:
             raise HTTPClientError(
                 f"failed to connect to {uri.host}:{uri.port}: {exc}"
             ) from exc
 
+    async def _exchange(
+        self,
+        connection: PooledConnection,
+        uri: ParsedURI,
+        method: str,
+        wire: bytes,
+    ) -> HTTPResponse:
         reusable = False
         try:
             async with asyncio.timeout(self._read_timeout):
-                connection.writer.write(wire)
-                await connection.writer.drain()
-                parsed = await self._read_final_response(
-                    connection, request.method
-                )
+                try:
+                    connection.writer.write(wire)
+                    await connection.writer.drain()
+                except OSError as exc:
+                    raise _NoResponseError(
+                        f"exchange with {uri.host}:{uri.port} failed: {exc}"
+                    ) from exc
+                parsed = await self._read_final_response(connection, method)
             reusable = (
                 response_allows_reuse(parsed)
                 and not connection.parser.has_buffered_data
@@ -159,15 +208,21 @@ class AsyncioClient:
         connection: PooledConnection,
         request_method: str,
     ) -> ParsedResponse:
+        received_interim = False
         while True:
-            parsed, _ = await connection.parser.next_response(
+            parsed, wire = await connection.parser.next_response(
                 connection.reader, request_method
             )
             if parsed is None:
+                if not wire and not received_interim:
+                    raise _NoResponseError(
+                        "upstream closed the connection without responding"
+                    )
                 raise HTTPClientError("failed to parse upstream response")
             status = parsed.status_code or 0
             if status >= 200:
                 return parsed
+            received_interim = True
             LOG.debug(
                 "Skipping 1xx informational response (%d) while "
                 "waiting for the final response",

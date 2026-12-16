@@ -423,6 +423,7 @@ async def test_acquire_dials_new_connection() -> None:
     connection = await pool.acquire(ORIGIN_A)
 
     assert connection.origin == ORIGIN_A
+    assert not connection.reused
     assert opener.dial_count == 1
     await pool.release(connection, reusable=True)
     await pool.aclose()
@@ -438,6 +439,7 @@ async def test_reusable_release_is_reused_on_next_acquire() -> None:
     second = await pool.acquire(ORIGIN_A)
 
     assert second is first
+    assert second.reused
     assert opener.dial_count == 1
     await pool.release(second, reusable=False)
     await pool.aclose()

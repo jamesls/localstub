@@ -88,6 +88,11 @@ class PooledConnection:
         self.writer = writer
         self.parser = parser
         self.idle_since: float = 0.0
+        self.reused = False
+        """Whether the pool handed this connection out from idle, after
+        an earlier exchange.  The upstream may close such a connection
+        just as a request goes out, before the pool's staleness probe
+        can see the close."""
 
     def is_closed(self) -> bool:
         """Whether the transport is known dead (EOF seen or closing)."""
@@ -330,6 +335,7 @@ class ConnectionPool:
             if stale:
                 self._close_connection(connection)
                 continue
+            connection.reused = True
             return connection
         return None
 

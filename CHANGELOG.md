@@ -11,6 +11,14 @@
     that returned a body sent bytes the client read as the start of
     the next response. An `override_response` to a HEAD request now
     sends its headers without the body.
+  * `AsyncioClient`, which the server uses to forward requests
+    upstream, now resends an idempotent request once when a reused
+    upstream connection closes before any of the response arrives.
+    An upstream that closes idle connections after a keep-alive
+    timeout, as Node and Apache do after 5 seconds, could close one
+    just as the client reused it, and the request failed with
+    `502 Bad Gateway`. A POST or other non-idempotent request still
+    fails, because the upstream may already have acted on it.
 
 ## v0.1.2
 
