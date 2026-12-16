@@ -11,6 +11,7 @@ from localstub.forward import (
     ClientWriter,
     ForwardError,
     RawForwarder,
+    ResponseTransformer,
     StreamClientWriter,
     TransformContext,
     TransformResult,
@@ -18,7 +19,7 @@ from localstub.forward import (
 from localstub.http.request import AsyncRequestParser, RecordedHTTPRequest
 from localstub.http.responsespec import HTTPResponse
 from localstub.http.tcp import pack_linger_option
-from localstub.server import DropConnection
+from localstub.server import ByteFlip, DropConnection
 from localstub.tlsproxy import fault_step_transformer
 
 
@@ -169,6 +170,96 @@ async def test_forward_fault_adapter_uses_requested_closure(
     else:
         writer.close.assert_called_once()
         writer.reset.assert_not_called()
+
+
+_HEAD_RESPONSE = b"HTTP/1.1 200 OK\r\nContent-Length: 1234\r\n\r\n"
+
+
+def _append_banner(context: TransformContext) -> TransformResult:
+    return TransformResult(body=context.body + b"<!-- via proxy -->")
+
+
+async def _relay_transformed(
+    transformer: ResponseTransformer,
+    upstream_wire: bytes,
+    request_method: str,
+) -> bytes:
+    upstream_reader = asyncio.StreamReader()
+    upstream_reader.feed_data(upstream_wire)
+    upstream_reader.feed_eof()
+    writer = create_autospec(ClientWriter, instance=True)
+    forwarder = RawForwarder(response_transformer=transformer)
+
+    result = await forwarder.read_and_relay_responses(
+        upstream_reader=upstream_reader,
+        client_writer=writer,
+        request_method=request_method,
+    )
+
+    assert result is not None
+    return b"".join(call.args[0] for call in writer.write.call_args_list)
+
+
+@pytest.mark.asyncio
+async def test_fault_transformer_keeps_head_response_content_length() -> None:
+    written = await _relay_transformed(
+        fault_step_transformer(ByteFlip(offset=100)),
+        _HEAD_RESPONSE,
+        request_method="HEAD",
+    )
+
+    assert written == _HEAD_RESPONSE
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("request_method", "upstream_wire"),
+    [
+        ("HEAD", _HEAD_RESPONSE),
+        ("GET", b"HTTP/1.1 204 No Content\r\n\r\n"),
+        ("GET", b'HTTP/1.1 304 Not Modified\r\nETag: "v1"\r\n\r\n'),
+    ],
+    ids=["head", "204", "304"],
+)
+async def test_body_rewrite_leaves_bodyless_response_unchanged(
+    request_method: str,
+    upstream_wire: bytes,
+) -> None:
+    written = await _relay_transformed(
+        _append_banner, upstream_wire, request_method
+    )
+
+    assert written == upstream_wire
+
+
+@pytest.mark.asyncio
+async def test_body_rewrite_reframes_response_with_body() -> None:
+    written = await _relay_transformed(
+        _append_banner,
+        b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok",
+        request_method="GET",
+    )
+
+    assert written == (
+        b"HTTP/1.1 200 OK\r\nContent-Length: 20\r\n\r\nok<!-- via proxy -->"
+    )
+
+
+@pytest.mark.asyncio
+async def test_override_response_to_head_sends_headers_only() -> None:
+    def override(context: TransformContext) -> TransformResult:
+        _ = context
+        return TransformResult(
+            override_response=HTTPResponse(status=503, body=b"retry later")
+        )
+
+    written = await _relay_transformed(
+        override, _HEAD_RESPONSE, request_method="HEAD"
+    )
+
+    assert written == (
+        b"HTTP/1.1 503 Service Unavailable\r\nContent-Length: 11\r\n\r\n"
+    )
 
 
 @pytest.mark.asyncio

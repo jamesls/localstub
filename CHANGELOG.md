@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+* Fixes:
+  * A `RawForwarder` response transformer no longer reframes responses
+    that have no body: a response to HEAD, or a 204 or 304 response.
+    The proxy replaced a HEAD response's `Content-Length` with the
+    length of the transformed body, so `fault_step_transformer`
+    reported a size of 0 even when no fault applied, and a transformer
+    that returned a body sent bytes the client read as the start of
+    the next response. An `override_response` to a HEAD request now
+    sends its headers without the body.
+
 ## v0.1.2
 
 * The `lstub` CLI no longer keeps a raw byte log for each client
