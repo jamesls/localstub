@@ -11,25 +11,25 @@ repo_name = "jamesls/localstub"
 nav = [
   { "Home" = "index.md" },
   { "Getting started" = "getting-started.md" },
-  { "localstub request handling" = "how-it-works.md" },
+  { "Request handling" = "how-it-works.md" },
   { "Writing tests" = [
-    { "Use localstub in a pytest suite" = "guide/test-suite-setup.md" },
-    { "Configure stub responses" = "guide/responses.md" },
-    { "Stream responses and server-sent events" = "guide/streaming.md" },
-    { "Inspect the requests your client sent" = "guide/inspecting-requests.md" },
+    { "Test suite setup" = "guide/test-suite-setup.md" },
+    { "Stub responses" = "guide/responses.md" },
+    { "Streaming and SSE" = "guide/streaming.md" },
+    { "Inspecting requests" = "guide/inspecting-requests.md" },
   ] },
-  { "Testing failure behavior" = [
-    { "Test retries with backoff and throttling" = "guide/retries.md" },
-    { "Simulate network failures and slow servers" = "guide/network-faults.md" },
-    { "Test connection reuse and keep-alive" = "guide/connections.md" },
+  { "Testing failures" = [
+    { "Retries and throttling" = "guide/retries.md" },
+    { "Network faults" = "guide/network-faults.md" },
+    { "Connection reuse" = "guide/connections.md" },
   ] },
   { "HTTPS and proxies" = [
-    { "Test HTTPS clients with the TLS proxy" = "guide/https.md" },
-    { "Record and modify real traffic" = "guide/real-traffic.md" },
+    { "TLS proxy" = "guide/https.md" },
+    { "Real traffic" = "guide/real-traffic.md" },
   ] },
   { "Advanced" = [
-    { "Customize request handling with middleware" = "guide/middleware.md" },
-    { "Test large uploads and run benchmarks" = "guide/large-bodies.md" },
+    { "Middleware" = "guide/middleware.md" },
+    { "Large bodies" = "guide/large-bodies.md" },
   ] },
   { "Command-line tool" = "cli.md" },
   { "Troubleshooting" = "troubleshooting.md" },
@@ -40,6 +40,7 @@ nav = [
 # extra_javascript = ["javascripts/extra.js"]
 
 [project.theme]
+name = "catppuccin"
 # variant = "classic"
 # custom_dir = "overrides"
 # favicon = "images/favicon.png"
@@ -82,22 +83,28 @@ features = [
 # text = "Inter"
 # code = "Jetbrains Mono"
 
-[[project.theme.palette]]
-media = "(prefers-color-scheme)"
-toggle.icon = "lucide/sun-moon"
-toggle.name = "Switch to light mode"
+#[[project.theme.palette]]
+#media = "(prefers-color-scheme)"
+#toggle.icon = "lucide/sun-moon"
+#toggle.name = "Switch to light mode"
+#
+#[[project.theme.palette]]
+#media = "(prefers-color-scheme: light)"
+#scheme = "default"
+#toggle.icon = "lucide/sun"
+#toggle.name = "Switch to dark mode"
+#
+#[[project.theme.palette]]
+#media = "(prefers-color-scheme: dark)"
+#scheme = "slate"
+#toggle.icon = "lucide/moon"
+#toggle.name = "Switch to system preference"
 
-[[project.theme.palette]]
-media = "(prefers-color-scheme: light)"
-scheme = "default"
-toggle.icon = "lucide/sun"
-toggle.name = "Switch to dark mode"
+#[[project.theme.palette]]
+#scheme = "catppuccin-macchiato"
 
-[[project.theme.palette]]
-media = "(prefers-color-scheme: dark)"
-scheme = "slate"
-toggle.icon = "lucide/moon"
-toggle.name = "Switch to system preference"
+[project.extra.catppuccin]
+signature = false
 
 # [[project.extra.social]]
 # icon = "fontawesome/brands/github"

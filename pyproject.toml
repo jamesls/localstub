@@ -50,6 +50,7 @@ dev = [
   "hypothesis>=6.165.10",
   "import-linter",
   "zensical",
+  "catppuccin-zensical",
   "pytest-codspeed>=5.0.3",
   "pyrefly>=1.4.1",
 ]
