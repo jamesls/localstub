@@ -2082,8 +2082,18 @@ async def test_forward_reuses_tunnel_after_bodyless_expect_request():
 
 @pytest.mark.asyncio
 async def test_proxy_records_request_and_response_when_forwarding_to_real():
+    server_ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    trustme.CA().issue_cert("127.0.0.1").configure_cert(server_ctx)
 
-    async with AsyncTLSInterceptProxy(default_mode="forward") as proxy:
+    async with (
+        await asyncio.start_server(
+            _chunked_handler, "127.0.0.1", 0, ssl=server_ctx
+        ) as server,
+        AsyncTLSInterceptProxy(
+            default_mode="forward", verify_upstream=False
+        ) as proxy,
+    ):
+        host, port = server.sockets[0].getsockname()[:2]
         proxy_host, proxy_port = proxy.address
         verify_ctx = ssl.create_default_context(
             cafile=str(proxy.ca.ca_pem_path())
@@ -2094,20 +2104,19 @@ async def test_proxy_records_request_and_response_when_forwarding_to_real():
             verify=verify_ctx,
             http2=False,
         ) as client:
-            response = await client.get("https://example.com/")
+            response = await client.get(f"https://{host}:{port}/")
 
     assert response.status_code == 200
-    assert "Example Domain" in response.text
+    assert response.text == "peekboo"
 
     recorded_request = await proxy.next_request(timeout=2.0)
     assert recorded_request.target == "/"
     assert recorded_request.headers is not None
-    assert recorded_request.headers["host"] == "example.com"
+    assert recorded_request.headers["host"] == f"{host}:{port}"
 
     recorded_response = await proxy.next_response(timeout=2.0)
     assert recorded_response.status == 200
-    assert recorded_response.body is not None
-    assert b"Example Domain" in recorded_response.body
+    assert recorded_response.body == b"peekboo"
 
 
 @pytest.mark.asyncio
