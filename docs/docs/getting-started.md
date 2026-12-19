@@ -1,92 +1,120 @@
 # Getting started
 
-This page shows how to install localstub and write your first test:
-stub a JSON response, make a request with a real HTTP client, and
-assert on the request the server recorded. You need Python 3.12
-through 3.14.
+localstub runs an asyncio HTTP server inside your test process so you
+can return configured responses to a real HTTP client and inspect the
+requests it sends. localstub requires Python 3.12, 3.13, or 3.14.
 
 ## Installation
 
+The examples on this page use [httpx](https://www.python-httpx.org/)
+as the client. localstub doesn't depend on httpx, so install both:
+
 ```sh
-uv add localstub
+uv add localstub httpx
 ```
 
 or with pip:
 
 ```sh
-pip install localstub
+pip install localstub httpx
 ```
 
-The example below uses [httpx](https://www.python-httpx.org/) as the
-client, but any HTTP client works. In your own tests, point the
-client you are testing at the stub.
+Any HTTP client works with localstub. In your own tests, point the
+client you are testing at the server instead.
 
-## Your first test
+## First test
 
 Save this as `example.py`:
 
 ```python
-import asyncio
-
-import httpx
-
-from localstub import AsyncHTTPTestServer
-
-
-async def main() -> None:
-    async with AsyncHTTPTestServer() as server:
-        # Configure the response the server returns.
-        server.set_json_response({"status": "ok"})
-
-        # Point a real HTTP client at the server.
-        async with httpx.AsyncClient() as client:
-            response = await client.get(f"{server.url}status")
-
-        assert response.status_code == 200
-        assert response.json() == {"status": "ok"}
-
-        # The server recorded the request the client sent.
-        request = server.last_request
-        assert request is not None
-        assert request.method == "GET"
-        assert request.target == "/status"
-        assert request.headers["host"] is not None
-
-
-asyncio.run(main())
+--8<-- "examples/getting_started.py"
 ```
 
 ## Run the example
 
-The example uses `httpx`, which is not installed with localstub. Use
-uv to provide it for this command:
-
 ```sh
-uv run --with httpx python example.py
+python example.py
 ```
 
-## How it works
+In a uv project, run `uv run python example.py` instead.
 
-- `AsyncHTTPTestServer()` started a real asyncio HTTP server on a
-  random local port. Its base URL is `server.url`, and the
-  `async with` block shuts the server down on exit.
-- `server.set_json_response({"status": "ok"})` configured a static
-  response: every request receives HTTP 200 with a JSON body and
-  `Content-Type: application/json`.
-- The `httpx` client made a real HTTP request over a real socket.
-  Nothing was mocked or patched.
-- The server recorded the request. `server.last_request` holds the
-  most recent one and `server.requests` holds all of them, so you
-  can assert on the method, target, headers, and body your client
-  sent.
+The asserts pass and the script prints:
+
+```text
+response: 200 {'status': 'ok'}
+request line: GET /status HTTP/1.1
+```
+
+## Example walkthrough
+
+Entering the `async with AsyncHTTPTestServer()` block starts a real
+HTTP server on `127.0.0.1` using an OS-assigned free port. `server.url`
+holds its base URL with a trailing slash (such as
+`http://127.0.0.1:54321/`), so `f"{server.url}status"` requests
+`/status`. Exiting the block shuts the server down.
+
+`server.set_json_response({"status": "ok"})` sets a static response:
+every request gets status 200, the JSON body, and
+`Content-Type: application/json`. A server with no response configured
+returns 200 with the JSON body `{}`.
+
+The httpx client sends a real request over a TCP socket, and the server
+records it before answering. `server.last_request` holds the most
+recent request and `server.requests` holds all of them, oldest first.
+Each recorded request exposes the parsed `method`, `target`, `headers`,
+and `body`, plus `json_body` for JSON payloads. Header lookups ignore
+case. `wire_raw_bytes` holds the exact bytes the client sent, including
+any chunked framing and trailers. Use it to inspect details that `body`
+strips out, such as chunk sizes in a chunked upload.
+
+## Same test in pytest
+
+This version runs the same test using
+[pytest-asyncio](https://pytest-asyncio.readthedocs.io/) and a fixture
+that starts a fresh server for each test. Install the test
+dependencies:
+
+```sh
+uv add --dev pytest pytest-asyncio
+```
+
+or with pip:
+
+```sh
+pip install pytest pytest-asyncio
+```
+
+Turn on pytest-asyncio's auto mode in `pyproject.toml`, so pytest runs
+`async def` tests without a marker on each one:
+
+```toml
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+```
+
+Save this as `test_status.py`:
+
+```python
+--8<-- "examples/getting_started_pytest.py:test"
+```
+
+Run it with `pytest test_status.py`, or
+`uv run pytest test_status.py` in a uv project.
+
+localstub runs on asyncio, in the same event loop as your test. If you
+call a synchronous client such as requests or boto3 directly from an
+async test, it blocks that loop. The server can't answer, so the call
+hangs until the client times out (or forever if it has no timeout).
+[Use localstub in a pytest suite](guide/test-suite-setup.md) shows
+how to run a synchronous client with `asyncio.to_thread()`.
 
 ## Next steps
 
-This example used plain HTTP against `server.url`. From here you can:
-
-- Configure richer responses: error statuses, response sequences for
-  retry testing, and dynamic handlers.
-- Test an unmodified client over HTTPS with the TLS intercept proxy
-  (see the example on the [landing page](index.md)).
-- Inspect the raw wire bytes of each request, including chunked
-  framing and trailers, via `request.wire_raw_bytes`.
+- [Configure stub responses](guide/responses.md): error statuses,
+  custom headers, per-route responses, and handlers that build a
+  response from the request.
+- [Inspect the requests your client sent](guide/inspecting-requests.md):
+  headers, bodies, and the wire bytes of each request.
+- [Test HTTPS clients with the TLS proxy](guide/https.md): test a
+  client that talks HTTPS to a fixed hostname, without changing its
+  code.

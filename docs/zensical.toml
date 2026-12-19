@@ -11,7 +11,29 @@ repo_name = "jamesls/localstub"
 nav = [
   { "Home" = "index.md" },
   { "Getting started" = "getting-started.md" },
-  { "Large bodies and benchmarking" = "large-bodies.md" },
+  { "localstub request handling" = "how-it-works.md" },
+  { "Writing tests" = [
+    { "Use localstub in a pytest suite" = "guide/test-suite-setup.md" },
+    { "Configure stub responses" = "guide/responses.md" },
+    { "Stream responses and server-sent events" = "guide/streaming.md" },
+    { "Inspect the requests your client sent" = "guide/inspecting-requests.md" },
+  ] },
+  { "Testing failure behavior" = [
+    { "Test retries with backoff and throttling" = "guide/retries.md" },
+    { "Simulate network failures and slow servers" = "guide/network-faults.md" },
+    { "Test connection reuse and keep-alive" = "guide/connections.md" },
+  ] },
+  { "HTTPS and proxies" = [
+    { "Test HTTPS clients with the TLS proxy" = "guide/https.md" },
+    { "Record and modify real traffic" = "guide/real-traffic.md" },
+  ] },
+  { "Advanced" = [
+    { "Customize request handling with middleware" = "guide/middleware.md" },
+    { "Test large uploads and run benchmarks" = "guide/large-bodies.md" },
+  ] },
+  { "Command-line tool" = "cli.md" },
+  { "Troubleshooting" = "troubleshooting.md" },
+  { "Changelog" = "https://github.com/jamesls/localstub/blob/main/CHANGELOG.md" },
 ]
 
 # extra_css = ["stylesheets/extra.css"]
@@ -107,7 +129,10 @@ pymdownx.keys = {}
 pymdownx.magiclink = {}
 pymdownx.mark = {}
 pymdownx.smartsymbols = {}
-# pymdownx.snippets.base_path = "includes"
+# Paths are relative to docs/, where zensical runs. check_paths fails
+# the build when an embedded example file is missing.
+pymdownx.snippets.base_path = ["."]
+pymdownx.snippets.check_paths = true
 pymdownx.superfences.custom_fences = [
   { name = "mermaid", class = "mermaid", format = "pymdownx.superfences.fence_code_format" },
 ]

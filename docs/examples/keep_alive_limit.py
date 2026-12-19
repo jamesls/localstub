@@ -4,7 +4,7 @@ import asyncio
 
 import httpx
 
-from localstub.server import AsyncHTTPTestServer
+from localstub import AsyncHTTPTestServer
 
 
 async def main() -> None:
@@ -31,10 +31,13 @@ async def main() -> None:
         assert third.status_code == 200
 
         assert closed.reason == "max_requests"
+        assert closed.phase == "after_response"
         assert closed.requests_completed == 2
 
-        # Each recorded request carries the client (host, port) address,
-        # so the connection reuse pattern is visible after the fact.
+        # The exchange whose response ended the connection carries the
+        # same close event.
+        assert server.exchanges[1].closed is closed
+
         clients = [request.client for request in server.requests]
         assert clients[0] == clients[1]
         assert clients[1] != clients[2]

@@ -1,10 +1,10 @@
-"""Return a fixed response and inspect the request sent by a client."""
+"""Return the same JSON response to every request."""
 
 import asyncio
 
 import httpx
 
-from localstub.server import AsyncHTTPTestServer
+from localstub import AsyncHTTPTestServer
 
 
 async def main() -> None:
@@ -19,10 +19,13 @@ async def main() -> None:
             json={"color": "blue"},
         )
 
+        assert response.status_code == 200
+        assert response.headers["content-type"] == "application/json"
         assert response.json() == {"id": 123, "name": "example"}
-        assert server.last_request is not None
-        assert server.last_request.target == "/widgets"
-        assert server.last_request.json_body == {"color": "blue"}
+
+        # Every request gets the same response, whatever its path.
+        response = await client.get(f"{server.url}anything/else")
+        assert response.json() == {"id": 123, "name": "example"}
 
 
 if __name__ == "__main__":

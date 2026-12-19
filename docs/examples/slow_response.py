@@ -4,7 +4,7 @@ import asyncio
 
 import httpx
 
-from localstub.server import AsyncHTTPTestServer, ThrottledTransmission
+from localstub import AsyncHTTPTestServer, ThrottledTransmission
 
 
 async def main() -> None:
@@ -21,15 +21,23 @@ async def main() -> None:
             ThrottledTransmission(chunk_size=1024, delay=0.5)
         )
 
-        try:
-            await client.get(f"{server.url}download")
-        except httpx.ReadTimeout:
-            pass
-        else:
-            raise AssertionError("expected the download to time out")
+        async with client.stream("GET", f"{server.url}download") as response:
+            # The headers arrived in time; the stall is in the body.
+            assert response.status_code == 200
+            try:
+                await response.aread()
+            except httpx.ReadTimeout:
+                pass
+            else:
+                raise AssertionError("expected the download to time out")
 
         assert server.last_request is not None
         assert server.last_request.target == "/download"
+
+        # The server doesn't watch the socket while it sleeps.  It finds
+        # out the client left when a later chunk write fails.
+        closed = await server.next_closed_connection(timeout=5)
+        assert closed.reason == "client"
 
 
 if __name__ == "__main__":

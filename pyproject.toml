@@ -75,6 +75,10 @@ packages = ["src/localstub"]
 
 [tool.ruff]
 line-length = 79
+# Preview-mode ruff formats Python blocks in Markdown and would rewrite
+# the pymdownx.snippets `--8<--` include lines. The embedded examples
+# live in docs/examples/, which ruff still checks.
+extend-exclude = ["docs/docs"]
 
 [tool.ruff.lint]
 preview = true
