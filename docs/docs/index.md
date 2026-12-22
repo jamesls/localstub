@@ -20,8 +20,9 @@ modify requests to a real service.
 
 ## Example
 
-An unmodified httpx client requests `https://api.example.test/widgets`
-through the TLS intercept proxy. The proxy decrypts the request and
+An httpx client, configured with the proxy's address and CA
+certificate, requests `https://api.example.test/widgets` through the
+TLS intercept proxy. The proxy decrypts the request and
 passes it to a local test server, which returns a canned JSON response
 and records what the client sent:
 

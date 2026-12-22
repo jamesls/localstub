@@ -181,8 +181,10 @@ empty `TransformResult()` relays the upstream response unchanged:
   raises `ValueError`.
 - `body`: a new body. The proxy keeps the upstream status line and
   headers, drops `Content-Encoding` and `Transfer-Encoding`, and sets
-  `Content-Length` to the new body's length. `override_response` takes
-  precedence over `body`.
+  `Content-Length` to the new body's length. A response to HEAD, or a
+  `204` or `304` response, has no body, so the proxy ignores `body`
+  and relays the upstream response unchanged. `override_response`
+  takes precedence over `body`.
 - `delay_before`: seconds to wait before sending.
 - `drop_after`: close the connection after sending this many bytes of
   the response, counting from the first byte of the status line.

@@ -122,6 +122,12 @@ class HTTPRequest:
 
     @property
     def json_body(self) -> Any:
+        """The body parsed as JSON, or ``None`` if absent or empty.
+
+        Raises ``json.JSONDecodeError`` if the body isn't valid JSON,
+        and ``UnicodeDecodeError`` if it isn't text in UTF-8, UTF-16,
+        or UTF-32.  Both are ``ValueError`` subclasses.
+        """
         if not self.body:
             return None
         return json.loads(self.body)

@@ -107,6 +107,10 @@ class TransformResult:
     """Result of transforming an upstream response."""
 
     body: bytes | None = None
+    """A new body, sent with the upstream status line and headers and
+    a ``Content-Length`` for the new body.  Ignored for a response
+    that has no body, one to HEAD or with status 204 or 304, which is
+    relayed unchanged."""
     override_response: HTTPResponse | None = None
     delay_before: float = 0.0
     drop_after: int | None = None

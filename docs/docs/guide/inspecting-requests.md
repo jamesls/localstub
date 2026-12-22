@@ -45,8 +45,9 @@ parsed request:
 - `text`, the body decoded as UTF-8, with invalid bytes replaced. It
   is `""` when there is no body.
 - `json_body`, the body parsed as JSON. It is `None` when the body is
-  absent or empty, and it raises `json.JSONDecodeError` when the body
-  isn't valid JSON.
+  absent or empty. It raises `json.JSONDecodeError` when the body
+  isn't valid JSON, and `UnicodeDecodeError` when the body isn't text
+  in UTF-8, UTF-16, or UTF-32. Both are subclasses of `ValueError`.
 - `http_version`, such as `"1.1"`.
 
 The parsed fields come from `recorded.request` (an `HTTPRequest`).
@@ -327,7 +328,8 @@ format.
     `exchange_to_json_obj(exchange)` returns the record for one
     exchange as a `dict`. `JSONLTrafficWriter(fp)` wraps any open text
     file, and its `write_exchange(exchange)` method writes one record
-    as a line and flushes, unless you pass `flush_each=False`. For
+    as a line. Each write flushes the file unless you construct the
+    writer with `JSONLTrafficWriter(fp, flush_each=False)`. For
     example, to print every exchange of a failing test:
 
     ```python

@@ -150,7 +150,10 @@ curl -x http://127.0.0.1:8888 http://example.com/
 
 `http-proxy` mode doesn't decrypt HTTPS. It answers a `CONNECT` request
 with a stub response instead of opening a tunnel, so an HTTPS client
-fails its TLS handshake. Use `forward` or `intercept` mode for HTTPS.
+fails. If the stub response is `2xx`, the client takes it as an open
+tunnel and fails its TLS handshake. Any other status fails the
+`CONNECT` itself, which curl reports as `CONNECT tunnel failed`. Use
+`forward` or `intercept` mode for HTTPS.
 
 In both sub-modes, `lstub` answers `Expect: 100-continue` with
 `100 Continue`, so clients send upload bodies immediately.

@@ -41,8 +41,10 @@ async def main() -> None:
         async with client.stream("GET", server.url, timeout=0.2) as response:
             # The headers and first byte arrive; the rest is late.
             assert response.status_code == 200
+            chunks = response.aiter_raw()
+            assert await anext(chunks) == b"h"
             try:
-                await response.aread()
+                await anext(chunks)
             except httpx.ReadTimeout:
                 pass
             else:
