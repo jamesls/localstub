@@ -17,8 +17,17 @@
     An upstream that closes idle connections after a keep-alive
     timeout, as Node and Apache do after 5 seconds, could close one
     just as the client reused it, and the request failed with
-    `502 Bad Gateway`. A POST or other non-idempotent request still
-    fails, because the upstream may already have acted on it.
+    `502 Bad Gateway`. The resend goes out on a newly opened
+    connection, since other idle connections to the same upstream
+    have likely been closed too. A POST or other non-idempotent
+    request still fails, because the upstream may already have acted
+    on it.
+  * `AsyncioClient` reads the upstream response while it is still
+    sending the request. An upstream that answered a large upload
+    early, such as with `413`, and then reset the connection had its
+    response discarded: the client reported the reset, and resent a
+    PUT. The client now returns the early response and closes that
+    connection.
 
 ## v0.1.2
 
