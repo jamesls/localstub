@@ -164,14 +164,14 @@ wheels = [
 
 [[package]]
 name = "catppuccin-zensical"
-version = "0.3.2"
+version = "0.3.3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "zensical" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/3d/dd/1c3a2c11eaa44c1bcca2ff3cf76fafe25e54ad52d9e9a98a1c8dc8e27381/catppuccin_zensical-0.3.2.tar.gz", hash = "sha256:72b7c1861b989938e7c1378ea3f7323b542b46ef4d0c75f89a7908a9ac15bd55", size = 6491, upload-time = "2026-12-14T11:55:33.955Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/bf/5f/bf47ecd62fa658fdd6f83d0ab3842f1432988eb7fc268e5379e1e826e0e5/catppuccin_zensical-0.3.3.tar.gz", hash = "sha256:16f41dd7166f3eb4467991befa2a7824c3a9e5e9c7eedefcccd4f345abc2b637", size = 5824, upload-time = "2026-12-23T19:53:51.542Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/5d/d2/b0ff0bc83978be9ddd96953565225795d154761eb9b19ddefce0109740f6/catppuccin_zensical-0.3.2-py3-none-any.whl", hash = "sha256:52933ba4107742efd22ac12be2878752eef67626cba82950bd6e2d3709683a94", size = 7931, upload-time = "2026-12-14T11:55:33.047Z" },
+    { url = "https://files.pythonhosted.org/packages/1d/d3/8d8f52759a90082d481eb4dab53cfd3ea1970e2607a4976ca75281044684/catppuccin_zensical-0.3.3-py3-none-any.whl", hash = "sha256:e39f200dbdc5bc58cfd12844b72677221d6785b4e8b9469794a16f7e9560234a", size = 7872, upload-time = "2026-12-23T19:53:50.659Z" },
 ]
 
 [[package]]
