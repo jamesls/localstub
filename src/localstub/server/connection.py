@@ -37,7 +37,11 @@ from localstub.http.connection import (
     should_close_connection,
 )
 from localstub.http.exchange import ClosePhase, CloseReason, ConnectionClosed
-from localstub.http.framing import content_length, is_chunked_transfer
+from localstub.http.framing import (
+    content_length,
+    is_chunked_transfer,
+    response_has_body,
+)
 from localstub.http.headers import HeaderItem, Headers
 from localstub.http.request import (
     AsyncRequestParser,
@@ -189,18 +193,6 @@ def _is_interim(status: int) -> bool:
     right after it and no HTTP/1.1 response follows (RFC 9110 §15.2.2).
     """
     return 100 <= status < 200 and status != 101
-
-
-def _body_allowed(method: str | None, status: int) -> bool:
-    """Whether a response to ``method`` with ``status`` carries a body.
-
-    A response to HEAD and any 1xx, 204, or 304 response has no body
-    on the wire whatever its headers say (RFC 9112 §6.3); writing one
-    would be read as the start of the next response.
-    """
-    if method is not None and method.upper() == "HEAD":
-        return False
-    return not (100 <= status < 200 or status in {204, 304})
 
 
 def _with_connection_token(
@@ -1023,7 +1015,7 @@ class HTTPConnection:
             close,
             self._policy.keep_alive_hint(),
         )
-        wire_body = body if _body_allowed(method, response.status) else b""
+        wire_body = body if response_has_body(method, response.status) else b""
         return head, wire_body
 
     def _complete_reading(
@@ -1344,7 +1336,7 @@ class HTTPConnection:
             if (
                 not chunked
                 and content_length(raw_headers) is None
-                and _body_allowed(request.method, response.status)
+                and response_has_body(request.method, response.status)
             ):
                 # Close-delimited: closing is what ends the body.
                 should_close = True
@@ -1358,7 +1350,7 @@ class HTTPConnection:
             self._state.phase = "response_body"
             self._write(head)
             abort = None
-            if _body_allowed(request.method, response.status):
+            if response_has_body(request.method, response.status):
                 abort = await self._write_stream(body_stream, chunked=chunked)
             await self._drain()
             return should_close, abort

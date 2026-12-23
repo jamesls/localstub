@@ -1,5 +1,34 @@
 # Changelog
 
+## Unreleased
+
+* Fixes:
+  * A `RawForwarder` response transformer no longer reframes responses
+    that have no body: a response to HEAD, or a 204 or 304 response.
+    The proxy replaced a HEAD response's `Content-Length` with the
+    length of the transformed body, so `fault_step_transformer`
+    reported a size of 0 even when no fault applied, and a transformer
+    that returned a body sent bytes the client read as the start of
+    the next response. An `override_response` to a HEAD request now
+    sends its headers without the body.
+  * `AsyncioClient`, which the server uses to forward requests
+    upstream, now resends an idempotent request once when a reused
+    upstream connection closes before any of the response arrives.
+    An upstream that closes idle connections after a keep-alive
+    timeout, as Node and Apache do after 5 seconds, could close one
+    just as the client reused it, and the request failed with
+    `502 Bad Gateway`. The resend goes out on a newly opened
+    connection, since other idle connections to the same upstream
+    have likely been closed too. A POST or other non-idempotent
+    request still fails, because the upstream may already have acted
+    on it.
+  * `AsyncioClient` reads the upstream response while it is still
+    sending the request. An upstream that answered a large upload
+    early, such as with `413`, and then reset the connection had its
+    response discarded: the client reported the reset, and resent a
+    PUT. The client now returns the early response and closes that
+    connection.
+
 ## v0.1.2
 
 * The `lstub` CLI no longer keeps a raw byte log for each client

@@ -17,6 +17,7 @@ from enum import Enum
 from typing import Protocol
 
 from localstub.http.connection import should_close_connection
+from localstub.http.framing import response_has_body
 from localstub.http.headers import Headers
 from localstub.http.request import (
     AsyncRequestParser,
@@ -106,6 +107,10 @@ class TransformResult:
     """Result of transforming an upstream response."""
 
     body: bytes | None = None
+    """A new body, sent with the upstream status line and headers and
+    a ``Content-Length`` for the new body.  Ignored for a response
+    that has no body, one to HEAD or with status 204 or 304, which is
+    relayed unchanged."""
     override_response: HTTPResponse | None = None
     delay_before: float = 0.0
     drop_after: int | None = None
@@ -232,6 +237,11 @@ class RawForwarder:
     wire bytes, including Transfer-Encoding headers and chunked framing.
     It is a wire-fidelity socket relay; HTTP-level forwarding goes
     through an ``HTTPClient`` instead.
+
+    Construct one and pass it to ``AsyncHTTPTestServer(raw_forwarder=)``
+    or ``AsyncTLSInterceptProxy(forwarder=)``.  Only the constructor is
+    public API; the server and proxy call the other methods, which may
+    change without notice.
     """
 
     def __init__(
@@ -442,6 +452,7 @@ class RawForwarder:
                     wire_bytes=wire_bytes,
                     client_writer=client_writer,
                     client_label=client_label,
+                    request_method=request_method,
                 )
 
             # Relay wire bytes directly to client
@@ -560,6 +571,7 @@ class RawForwarder:
                 wire_bytes=response_wire,
                 client_writer=client_writer,
                 client_label=client_label,
+                request_method=request_method,
             )
         else:
             if self._wire_log is not None:
@@ -617,6 +629,7 @@ class RawForwarder:
         wire_bytes: bytes,
         client_writer: ClientWriter,
         client_label: str,
+        request_method: str | None,
     ) -> ForwardResult:
         headers = headers_to_message(parsed.headers)
         body_bytes = self._maybe_decompress(headers, parsed.body)
@@ -640,6 +653,7 @@ class RawForwarder:
             result=result,
             parsed=parsed,
             original_wire_bytes=wire_bytes,
+            request_method=request_method,
         )
 
         if result.drop_after is not None:
@@ -743,7 +757,11 @@ class RawForwarder:
         head.extend(f"Content-Length: {len(new_body)}\r\n\r\n".encode("ascii"))
         return bytes(head) + new_body
 
-    def _build_override_wire_bytes(self, response: HTTPResponse) -> bytes:
+    def _build_override_wire_bytes(
+        self,
+        response: HTTPResponse,
+        request_method: str | None,
+    ) -> bytes:
         reason = status_phrase(response.status, "UNKNOWN")
 
         head = bytearray(
@@ -763,6 +781,10 @@ class RawForwarder:
             head.extend(serialize_header_line(name, value))
 
         head.extend(b"\r\n")
+        if not response_has_body(request_method, response.status):
+            # Content-Length still states the size of the body, as for
+            # a HEAD response, but no body bytes follow the headers.
+            return bytes(head)
         return bytes(head) + body
 
     def _build_wire_bytes_for_result(
@@ -771,11 +793,20 @@ class RawForwarder:
         result: TransformResult,
         parsed: ParsedResponse,
         original_wire_bytes: bytes,
+        request_method: str | None,
     ) -> bytes:
         if result.override_response is not None:
-            return self._build_override_wire_bytes(result.override_response)
-        if result.body is not None:
+            return self._build_override_wire_bytes(
+                result.override_response, request_method
+            )
+        if result.body is not None and response_has_body(
+            request_method, parsed.status_code or 0
+        ):
             return self._rebuild_response_wire_bytes(parsed, result.body)
+        # A response that cannot carry a body keeps its upstream
+        # framing: a rewritten body would replace a HEAD response's
+        # Content-Length and put bytes on the connection that the
+        # client reads as the start of the next response.
         return original_wire_bytes
 
     def _build_result(

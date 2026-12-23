@@ -4,7 +4,7 @@ import asyncio
 
 import httpx
 
-from localstub.server import AsyncHTTPTestServer, CloseConnection, HTTPResponse
+from localstub import AsyncHTTPTestServer, CloseConnection, HTTPResponse
 
 
 async def main() -> None:

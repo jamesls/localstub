@@ -11,13 +11,36 @@ repo_name = "jamesls/localstub"
 nav = [
   { "Home" = "index.md" },
   { "Getting started" = "getting-started.md" },
-  { "Large bodies and benchmarking" = "large-bodies.md" },
+  { "Request handling" = "how-it-works.md" },
+  { "Writing tests" = [
+    { "Test suite setup" = "guide/test-suite-setup.md" },
+    { "Stub responses" = "guide/responses.md" },
+    { "Streaming and SSE" = "guide/streaming.md" },
+    { "Inspecting requests" = "guide/inspecting-requests.md" },
+  ] },
+  { "Testing failures" = [
+    { "Retries and throttling" = "guide/retries.md" },
+    { "Network faults" = "guide/network-faults.md" },
+    { "Connection reuse" = "guide/connections.md" },
+  ] },
+  { "HTTPS and proxies" = [
+    { "TLS proxy" = "guide/https.md" },
+    { "Real traffic" = "guide/real-traffic.md" },
+  ] },
+  { "Advanced" = [
+    { "Middleware" = "guide/middleware.md" },
+    { "Large bodies" = "guide/large-bodies.md" },
+  ] },
+  { "Command-line tool" = "cli.md" },
+  { "Troubleshooting" = "troubleshooting.md" },
+  { "Changelog" = "https://github.com/jamesls/localstub/blob/main/CHANGELOG.md" },
 ]
 
 # extra_css = ["stylesheets/extra.css"]
 # extra_javascript = ["javascripts/extra.js"]
 
 [project.theme]
+name = "catppuccin"
 # variant = "classic"
 # custom_dir = "overrides"
 # favicon = "images/favicon.png"
@@ -60,22 +83,28 @@ features = [
 # text = "Inter"
 # code = "Jetbrains Mono"
 
-[[project.theme.palette]]
-media = "(prefers-color-scheme)"
-toggle.icon = "lucide/sun-moon"
-toggle.name = "Switch to light mode"
+#[[project.theme.palette]]
+#media = "(prefers-color-scheme)"
+#toggle.icon = "lucide/sun-moon"
+#toggle.name = "Switch to light mode"
+#
+#[[project.theme.palette]]
+#media = "(prefers-color-scheme: light)"
+#scheme = "default"
+#toggle.icon = "lucide/sun"
+#toggle.name = "Switch to dark mode"
+#
+#[[project.theme.palette]]
+#media = "(prefers-color-scheme: dark)"
+#scheme = "slate"
+#toggle.icon = "lucide/moon"
+#toggle.name = "Switch to system preference"
 
-[[project.theme.palette]]
-media = "(prefers-color-scheme: light)"
-scheme = "default"
-toggle.icon = "lucide/sun"
-toggle.name = "Switch to dark mode"
+#[[project.theme.palette]]
+#scheme = "catppuccin-macchiato"
 
-[[project.theme.palette]]
-media = "(prefers-color-scheme: dark)"
-scheme = "slate"
-toggle.icon = "lucide/moon"
-toggle.name = "Switch to system preference"
+[project.extra.catppuccin]
+signature = false
 
 # [[project.extra.social]]
 # icon = "fontawesome/brands/github"
@@ -107,7 +136,10 @@ pymdownx.keys = {}
 pymdownx.magiclink = {}
 pymdownx.mark = {}
 pymdownx.smartsymbols = {}
-# pymdownx.snippets.base_path = "includes"
+# Paths are relative to docs/, where zensical runs. check_paths fails
+# the build when an embedded example file is missing.
+pymdownx.snippets.base_path = ["."]
+pymdownx.snippets.check_paths = true
 pymdownx.superfences.custom_fences = [
   { name = "mermaid", class = "mermaid", format = "pymdownx.superfences.fence_code_format" },
 ]

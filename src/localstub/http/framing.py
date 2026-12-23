@@ -76,6 +76,18 @@ def is_chunked_transfer(headers: list[tuple[bytes, bytes]]) -> bool:
     return False
 
 
+def response_has_body(method: str | None, status: int) -> bool:
+    """Whether a response to ``method`` with ``status`` carries a body.
+
+    A response to HEAD and any 1xx, 204, or 304 response has no body
+    on the wire whatever its headers say (RFC 9112 §6.3); writing one
+    would be read as the start of the next response.
+    """
+    if method is not None and method.upper() == "HEAD":
+        return False
+    return not (100 <= status < 200 or status in {204, 304})
+
+
 _HEX_DIGITS = re.compile(rb"[0-9A-Fa-f]*")
 
 

@@ -10,6 +10,7 @@ from localstub.http.framing import (
     ChunkScanError,
     content_length,
     is_chunked_transfer,
+    response_has_body,
     scan_chunk_payloads,
     scan_chunked_body,
 )
@@ -70,6 +71,28 @@ def test_scan_chunked_body_resumes_after_complete_chunks() -> None:
     second_scan = scan_chunked_body(buffer, first_scan.resume_from)
 
     assert second_scan.end == len(buffer)
+
+
+@pytest.mark.parametrize(
+    ("method", "status", "expected"),
+    [
+        ("GET", 200, True),
+        (None, 200, True),
+        ("POST", 404, True),
+        ("HEAD", 200, False),
+        ("head", 200, False),
+        ("GET", 100, False),
+        ("GET", 101, False),
+        ("GET", 204, False),
+        ("GET", 304, False),
+    ],
+)
+def test_response_has_body_follows_method_and_status(
+    method: str | None,
+    status: int,
+    expected: bool,
+) -> None:
+    assert response_has_body(method, status) == expected
 
 
 def test_is_chunked_transfer_with_chunked_token_returns_true() -> None:

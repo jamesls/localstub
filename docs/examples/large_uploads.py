@@ -4,7 +4,7 @@ import asyncio
 
 import httpx
 
-from localstub.server import AsyncHTTPTestServer
+from localstub import AsyncHTTPTestServer
 
 SIZE = 64 * 1024 * 1024
 
@@ -35,6 +35,10 @@ async def main() -> None:
         assert request is not None
         assert request.body == body[:1024]
         assert request.full_body_size == SIZE
+        # Only the newest request is kept, and no connection bytes are.
+        assert len(server.requests) == 1
+        assert request.client is not None
+        assert not server.get_connection_bytes_received(request.client)
 
 
 if __name__ == "__main__":

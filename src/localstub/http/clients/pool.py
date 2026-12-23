@@ -88,6 +88,11 @@ class PooledConnection:
         self.writer = writer
         self.parser = parser
         self.idle_since: float = 0.0
+        self.reused = False
+        """Whether the pool handed this connection out from idle, after
+        an earlier exchange.  The upstream may close such a connection
+        just as a request goes out, before the pool's staleness probe
+        can see the close."""
 
     def is_closed(self) -> bool:
         """Whether the transport is known dead (EOF seen or closing)."""
@@ -186,8 +191,16 @@ class ConnectionPool:
         self._closed = False
         self._drains: set[asyncio.Task[None]] = set()
 
-    async def acquire(self, origin: Origin) -> PooledConnection:
+    async def acquire(
+        self, origin: Origin, *, fresh: bool = False
+    ) -> PooledConnection:
         """Return a healthy connection to *origin*, dialing if needed.
+
+        With *fresh*, idle connections are skipped and a new one is
+        always dialed; if the origin is at its connection cap, the
+        oldest idle connection is closed to free a slot.  A caller
+        that just saw a reused connection die wants this, since other
+        connections idle as long may have died the same way.
 
         Raises ``RuntimeError`` once the pool is closed.  When the
         origin is at its connection cap, waits until a slot frees; the
@@ -202,13 +215,21 @@ class ConnectionPool:
                     self._retire_origin(origin, state)
                     raise RuntimeError("connection pool is closed")
                 self._prune_expired(retained_state=state)
-                try:
-                    connection = await self._checkout_idle(state)
-                except BaseException:
-                    self._retire_origin(origin, state)
-                    raise
-                if connection is not None:
-                    return connection
+                if fresh:
+                    if (
+                        state.idle
+                        and state.open_count
+                        >= self._max_connections_per_origin
+                    ):
+                        self._close_connection(state.idle[0])
+                else:
+                    try:
+                        connection = await self._checkout_idle(state)
+                    except BaseException:
+                        self._retire_origin(origin, state)
+                        raise
+                    if connection is not None:
+                        return connection
                 if state.open_count < self._max_connections_per_origin:
                     # Reserve the slot before dropping the lock to
                     # dial.
@@ -330,6 +351,7 @@ class ConnectionPool:
             if stale:
                 self._close_connection(connection)
                 continue
+            connection.reused = True
             return connection
         return None
 

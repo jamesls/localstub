@@ -4,7 +4,7 @@ import asyncio
 
 import httpx
 
-from localstub.server import AsyncHTTPTestServer
+from localstub import AsyncHTTPTestServer
 
 
 async def main() -> None:
@@ -23,11 +23,13 @@ async def main() -> None:
 
         throttled = await client.get(server.url)
         assert throttled.status_code == 429
+        assert throttled.text == "Too Many Requests"
         retry_after = int(throttled.headers["retry-after"])
         assert retry_after == 1
 
-        # Waiting for the advertised interval refills the bucket.
-        await asyncio.sleep(retry_after)
+        # Waiting for the advertised interval refills the bucket.  The
+        # small margin covers asyncio ending a sleep slightly early.
+        await asyncio.sleep(retry_after + 0.05)
         retried = await client.get(server.url)
         assert retried.status_code == 200
 

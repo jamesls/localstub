@@ -423,6 +423,7 @@ async def test_acquire_dials_new_connection() -> None:
     connection = await pool.acquire(ORIGIN_A)
 
     assert connection.origin == ORIGIN_A
+    assert not connection.reused
     assert opener.dial_count == 1
     await pool.release(connection, reusable=True)
     await pool.aclose()
@@ -438,8 +439,51 @@ async def test_reusable_release_is_reused_on_next_acquire() -> None:
     second = await pool.acquire(ORIGIN_A)
 
     assert second is first
+    assert second.reused
     assert opener.dial_count == 1
     await pool.release(second, reusable=False)
+    await pool.aclose()
+
+
+@pytest.mark.asyncio
+async def test_acquire_fresh_skips_idle_connection() -> None:
+    opener = FakeOpener()
+    pool = ConnectionPool(opener)
+    idle = await pool.acquire(ORIGIN_A)
+    await pool.release(idle, reusable=True)
+
+    fresh = await pool.acquire(ORIGIN_A, fresh=True)
+
+    assert fresh is not idle
+    assert not fresh.reused
+    assert opener.dial_count == 2
+    opener.writers[0].close.assert_not_called()
+    await pool.release(fresh, reusable=False)
+    await pool.aclose()
+
+
+@pytest.mark.asyncio
+async def test_acquire_fresh_at_cap_closes_oldest_idle_connection() -> None:
+    opener = FakeOpener()
+    clock = FakeClock()
+    pool = ConnectionPool(opener, max_connections_per_origin=2, clock=clock)
+    oldest = await pool.acquire(ORIGIN_A)
+    newest = await pool.acquire(ORIGIN_A)
+    await pool.release(oldest, reusable=True)
+    clock.current = 1.0
+    await pool.release(newest, reusable=True)
+
+    fresh = await asyncio.wait_for(
+        pool.acquire(ORIGIN_A, fresh=True), timeout=1.0
+    )
+
+    assert opener.dial_count == 3
+    opener.writers[0].close.assert_called_once()
+    opener.writers[1].close.assert_not_called()
+    reused = await pool.acquire(ORIGIN_A)
+    assert reused is newest
+    await pool.release(fresh, reusable=False)
+    await pool.release(reused, reusable=False)
     await pool.aclose()
 
 
